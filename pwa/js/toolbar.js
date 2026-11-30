@@ -1,10 +1,12 @@
+// Formatting buttons insert only the markers; with no selection the cursor lands
+// between them, so there's no placeholder text to delete first.
 const RICH_ACTIONS = {
-    bold:          { before: '**', after: '**', placeholder: '粗体文字' },
-    italic:        { before: '*', after: '*', placeholder: '斜体文字' },
-    underline:     { before: '<u>', after: '</u>', placeholder: '下划线文字' },
-    strikethrough: { before: '~~', after: '~~', placeholder: '删除线文字' },
-    bullet:        { before: '\n- ', after: '', placeholder: '列表项' },
-    numbered:      { before: '\n1. ', after: '', placeholder: '列表项' },
+    bold:          { before: '**', after: '**' },
+    italic:        { before: '*', after: '*' },
+    underline:     { before: '<u>', after: '</u>' },
+    strikethrough: { before: '~~', after: '~~' },
+    bullet:        { before: '- ', after: '', lineStart: true },
+    numbered:      { before: '1. ', after: '', lineStart: true },
 };
 
 const DEFAULT_SYNTAX = [
@@ -76,22 +78,35 @@ export async function renderSyntaxButtons() {
         el.title = btn.before + '…' + btn.after;
         el.addEventListener('click', () => {
             if (!_targetInput) return;
-            insertMarkdown({ before: btn.before, after: btn.after, placeholder: '' });
+            insertMarkdown({ before: btn.before, after: btn.after });
         });
         container.appendChild(el);
     });
 }
 
+/**
+ * Pure text edit for a formatting button. Returns the new value and selection.
+ * - No selection: insert before+after and put the cursor between them.
+ * - Selection: wrap it and keep the wrapped text selected.
+ * - lineStart markers (lists) start a new line unless the cursor is already at one.
+ */
+export function applyMarkdown(value, start, end, def) {
+    let before = def.before;
+    if (def.lineStart && start > 0 && value[start - 1] !== '\n') before = '\n' + before;
+    const selected = value.substring(start, end);
+    const next = value.substring(0, start) + before + selected + def.after + value.substring(end);
+    const innerStart = start + before.length;
+    return { value: next, selectionStart: innerStart, selectionEnd: innerStart + selected.length };
+}
+
 function insertMarkdown(def) {
     const el = _targetInput;
-    const start = el.selectionStart || 0;
-    const end = el.selectionEnd || 0;
-    const selected = el.value.substring(start, end) || def.placeholder;
-    const text = def.before + selected + def.after;
-    el.value = el.value.substring(0, start) + text + el.value.substring(end);
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+    const result = applyMarkdown(el.value, start, end, def);
+    el.value = result.value;
     el.focus();
-    const newPos = start + text.length;
-    el.setSelectionRange(newPos, newPos);
+    el.setSelectionRange(result.selectionStart, result.selectionEnd);
     el.dispatchEvent(new Event('input'));
 }
 
